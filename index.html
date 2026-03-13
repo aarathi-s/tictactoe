@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TIC TAC TOE — ARCADE</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:       #080b10;
+      --surface:  #0d1117;
+      --panel:    #0a0e14;
+      --border:   rgba(255,255,255,0.07);
+      --border-hi:rgba(255,255,255,0.16);
+      --x-col:  #ff2d6b;
+      --x-dim:  #6b0025;
+      --o-col:  #00e5ff;
+      --o-dim:  #004d5a;
+      --gold:   #ffd600;
+      --muted:  #4a5568;
+      --text:   #c9d8e8;
+      --text-lo:#3a4a5a;
+      --scan: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.18) 2px,
+        rgba(0,0,0,0.18) 4px
+      );
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* CRT scanlines overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: var(--scan);
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.45;
+    }
+
+    /* Background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrap {
+      display: grid;
+      grid-template-columns: 340px 240px;
+      gap: 20px;
+      align-items: start;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Card ───────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0,229,255,0.3), transparent);
+    }
+
+    /* ── Title ──────────────────────────────── */
+    .game-title {
+      font-family: 'Orbitron', monospace;
+      font-weight: 900;
+      font-size: 22px;
+      letter-spacing: 6px;
+      text-align: center;
+      margin-bottom: 4px;
+      background: linear-gradient(90deg, var(--x-col), var(--o-col));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-shadow: none;
+      filter: drop-shadow(0 0 12px rgba(0,229,255,0.4));
+    }
+    .game-sub {
+      font-size: 10px;
+      letter-spacing: 4px;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    /* ── Score bar ──────────────────────────── */
+    .scorebar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .score-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 8px;
+      text-align: center;
+      transition: border-color 0.3s, box-shadow 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+    .score-box::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .score-box.x-box::after  { background: radial-gradient(ellipse, rgba(255,45,107,0.12), transparent 70%); }
+    .score-box.o-box::after  { background: radial-gradient(ellipse, rgba(0,229,255,0.12), transparent 70%); }
+    .score-box.active::after { opacity: 1; }
+    .score-box.active.x-box  { border-color: var(--x-dim); box-shadow: 0 0 18px rgba(255,45,107,0.2); }
+    .score-box.active.o-box  { border-color: var(--o-dim); box-shadow: 0 0 18px rgba(0,229,255,0.2); }
+
+    .score-label {
+      font-size: 9px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .score-symbol {
+      font-family: 'Orbitron', monospace;
+      font-weight: 900;
+      font-size: 20px;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .x-box .score-symbol { color: var(--x-col); text-shadow: 0 0 10px var(--x-col); }
+    .o-box .score-symbol { color: var(--o-col); text-shadow: 0 0 10px var(--o-col); }
+    .score-val {
+      font-family: 'Orbitron', monospace;
+      font-size: 26px;
+      font-weight: 700;
+    }
+    .score-name { font-size: 9px; color: var(--muted); margin-top: 3px; letter-spacing: 1px; }
+
+    .draws-box {
+      text-align: center;
+    }
+    .draws-label { font-size: 9px; letter-spacing: 2px; color: var(--text-lo); }
+    .draws-val {
+      font-family: 'Orbitron', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--gold);
+      text-shadow: 0 0 8px rgba(255,214,0,0.5);
+      display: block;
+      margin: 2px 0;
+    }
+
+    /* Turn indicator dots */
+    .turn-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+      margin: 0 auto;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .active .turn-dot { opacity: 1; animation: blink-dot 1s infinite; }
+    .x-box .turn-dot  { background: var(--x-col); box-shadow: 0 0 6px var(--x-col); }
+    .o-box .turn-dot  { background: var(--o-col); box-shadow: 0 0 6px var(--o-col); }
+    @keyframes blink-dot {
+      0%,100% { transform: scale(1); opacity:1; }
+      50%      { transform: scale(1.6); opacity: 0.5; }
+    }
+
+    /* ── Status ─────────────────────────────── */
+    .status {
+      text-align: center;
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--muted);
+      height: 20px;
+      line-height: 20px;
+      margin-bottom: 14px;
+      transition: color 0.3s;
+    }
+    .status.win-x { color: var(--x-col); text-shadow: 0 0 10px var(--x-col); animation: flicker 0.12s infinite alternate; }
+    .status.win-o { color: var(--o-col); text-shadow: 0 0 10px var(--o-col); animation: flicker 0.12s infinite alternate; }
+    .status.draw  { color: var(--gold);  text-shadow: 0 0 10px var(--gold); }
+    @keyframes flicker {
+      from { opacity: 1; }
+      to   { opacity: 0.82; }
+    }
+
+    /* ── Board ──────────────────────────────── */
+    #board-wrap {
+      position: relative;
+      width: 300px;
+      height: 300px;
+      margin: 0 auto 14px;
+    }
+    #board-wrap.shake {
+      animation: shake 0.45s cubic-bezier(.36,.07,.19,.97);
+    }
+    @keyframes shake {
+      10%,90%  { transform: translate(-2px, 1px); }
+      20%,80%  { transform: translate(3px, -1px); }
+      30%,50%,70% { transform: translate(-3px, 2px); }
+      40%,60%  { transform: translate(3px, -2px); }
+      100%     { transform: translate(0,0); }
+    }
+
+    /* Grid lines */
+    .grid-svg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .grid-svg line {
+      stroke: rgba(255,255,255,0.07);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+    }
+
+    /* Cells grid */
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 100px);
+      grid-template-rows: repeat(3, 100px);
+      position: absolute;
+      inset: 0;
+    }
+    .cell {
+      width: 100px; height: 100px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.15s;
+    }
+    .cell:hover:not(.taken) { background: rgba(255,255,255,0.025); }
+    .cell.taken { cursor: default; }
+
+    /* Hover ghost */
+    .ghost { position: absolute; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+    .cell:not(.taken):hover .ghost { opacity: 0.12; }
+
+    /* Mark entrance */
+    .mark { animation: pop-in 0.28s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+    @keyframes pop-in {
+      from { transform: scale(0.3) rotate(-15deg); opacity: 0; }
+      to   { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    /* X SVG */
+    .x-path {
+      stroke: var(--x-col);
+      stroke-width: 6;
+      stroke-linecap: round;
+      fill: none;
+      filter: drop-shadow(0 0 6px var(--x-col));
+      stroke-dasharray: 80;
+      stroke-dashoffset: 80;
+      animation: draw 0.3s ease forwards;
+    }
+    .x-path:nth-child(2) { animation-delay: 0.07s; }
+
+    /* O SVG */
+    .o-circle {
+      stroke: var(--o-col);
+      stroke-width: 6;
+      stroke-linecap: round;
+      fill: none;
+      filter: drop-shadow(0 0 6px var(--o-col));
+      stroke-dasharray: 195;
+      stroke-dashoffset: 195;
+      animation: draw 0.38s ease forwards;
+    }
+
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+
+    /* Win line */
+    .win-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .win-line-svg line {
+      stroke-dasharray: 400;
+      stroke-dashoffset: 400;
+      stroke-linecap: round;
+      animation: draw-win 0.45s ease forwards;
+    }
+    @keyframes draw-win { to { stroke-dashoffset: 0; } }
+
+    /* ── Mode buttons ───────────────────────── */
+    .mode-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      justify-content: center;
+    }
+    .mode-btn {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .mode-btn:hover  { border-color: var(--border-hi); color: var(--text); }
+    .mode-btn.active { background: rgba(0,229,255,0.08); border-color: rgba(0,229,255,0.3); color: var(--o-col); }
+
+    /* ── Action buttons ─────────────────────── */
+    button.btn {
+      display: block;
+      width: 100%;
+      padding: 11px;
+      border-radius: 8px;
+      border: 0;
+      font-family: 'Orbitron', monospace;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 3px;
+      cursor: pointer;
+      margin-top: 8px;
+      text-transform: uppercase;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    button.btn:hover  { opacity: 0.88; }
+    button.btn:active { transform: scale(0.98); }
+    .btn-new   { background: linear-gradient(90deg, #00c96e, #00e5ff); color: #050d14; }
+    .btn-reset { background: linear-gradient(90deg, #ff2d6b, #ff6030); color: #fff; }
+
+    /* ── Side panel ─────────────────────────── */
+    .panel-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .info-block {
+      font-size: 12px;
+      line-height: 1.7;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .info-block strong { color: var(--text); }
+
+    .settings-row {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .setting-label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .setting-name { color: var(--text); font-size: 11px; margin-bottom: 6px; }
+
+    .seg-row { display: flex; gap: 4px; }
+    .seg-btn {
+      flex: 1;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1px;
+      padding: 7px 4px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .seg-btn:hover  { border-color: var(--border-hi); color: var(--text); }
+    .seg-btn.active { background: rgba(255,214,0,0.08); border-color: rgba(255,214,0,0.35); color: var(--gold); }
+
+    /* Divider */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 16px 0;
+    }
+
+    /* Legend */
+    .legend { display: flex; gap: 12px; font-size: 10px; color: var(--muted); margin-top: 12px; }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; vertical-align: middle; }
+
+    /* Particle */
+    .particle {
+      position: fixed;
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 998;
+      animation: pfly var(--dur, 0.9s) ease forwards;
+    }
+    @keyframes pfly {
+      0%   { transform: translate(0,0) scale(1); opacity: 1; }
+      100% { transform: translate(var(--tx),var(--ty)) scale(0); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <!-- ══ MAIN GAME CARD ══════════════════════════════ -->
+  <div class="card">
+    <div class="game-title">TIC·TAC·TOE</div>
+    <div class="game-sub">// ARCADE EDITION //</div>
+
+    <!-- Scoreboard -->
+    <div class="scorebar">
+      <div class="score-box x-box active" id="xCard">
+        <div class="score-label">Player</div>
+        <div class="score-symbol">X</div>
+        <div class="score-val" id="xScore">0</div>
+        <div class="score-name" id="xName">PLAYER 1</div>
+        <div class="turn-dot"></div>
+      </div>
+
+      <div class="draws-box">
+        <div class="draws-label">draws</div>
+        <span class="draws-val" id="drawsVal">0</span>
+        <div class="draws-label">ties</div>
+      </div>
+
+      <div class="score-box o-box" id="oCard">
+        <div class="score-label">Player</div>
+        <div class="score-symbol">O</div>
+        <div class="score-val" id="oScore">0</div>
+        <div class="score-name" id="oName">PLAYER 2</div>
+        <div class="turn-dot"></div>
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="status" id="status">X — YOUR MOVE</div>
+
+    <!-- Board -->
+    <div id="board-wrap">
+      <svg class="grid-svg" width="300" height="300" viewBox="0 0 300 300">
+        <line x1="100" y1="12" x2="100" y2="288"/>
+        <line x1="200" y1="12" x2="200" y2="288"/>
+        <line x1="12"  y1="100" x2="288" y2="100"/>
+        <line x1="12"  y1="200" x2="288" y2="200"/>
+      </svg>
+      <div id="board"></div>
+      <!-- win line drawn here dynamically -->
+    </div>
+
+    <!-- Mode -->
+    <div class="mode-row">
+      <button class="mode-btn active" id="modeHuman">VS HUMAN</button>
+      <button class="mode-btn" id="modeEasy">VS AI·EASY</button>
+      <button class="mode-btn" id="modeHard">VS AI·HARD</button>
+    </div>
+
+    <!-- Buttons -->
+    <button class="btn btn-new"   id="newBtn">▶ NEW GAME</button>
+    <button class="btn btn-reset" id="clearBtn">✕ CLEAR SCORES</button>
+  </div>
+
+  <!-- ══ SIDE PANEL ══════════════════════════════════ -->
+  <div class="card">
+    <div class="panel-title">// HOW TO PLAY</div>
+    <div class="info-block">
+      Take turns placing <strong>X</strong> and <strong>O</strong> on the 3×3 grid.
+      First to get <strong>3 in a row</strong> — horizontal, vertical, or diagonal — wins the round.
+      Scores persist until you clear them.
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="panel-title">// SETTINGS</div>
+    <div class="settings-row">
+      <div>
+        <div class="setting-label">Game Mode</div>
+        <div class="seg-row">
+          <div class="seg-btn active" id="segHuman" onclick="setMode('human')">2 PLAYER</div>
+          <div class="seg-btn" id="segEasy" onclick="setMode('easy')">AI EASY</div>
+          <div class="seg-btn" id="segHard" onclick="setMode('hard')">AI HARD</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="setting-label">First Move</div>
+        <div class="seg-row">
+          <div class="seg-btn active" id="firstX" onclick="setFirst('X')">X FIRST</div>
+          <div class="seg-btn" id="firstO" onclick="setFirst('O')">O FIRST</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="panel-title">// LEGEND</div>
+    <div class="legend">
+      <span><span class="legend-dot" style="background:var(--x-col);box-shadow:0 0 6px var(--x-col)"></span>X Player</span>
+      <span><span class="legend-dot" style="background:var(--o-col);box-shadow:0 0 6px var(--o-col)"></span>O Player</span>
+    </div>
+    <div class="legend" style="margin-top:8px">
+      <span><span class="legend-dot" style="background:var(--gold);box-shadow:0 0 6px var(--gold)"></span>Win line</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════
+let board       = Array(9).fill(null);
+let current     = 'X';
+let gameOver    = false;
+let mode        = 'human';  // 'human' | 'easy' | 'hard'
+let firstPlayer = 'X';
+let scores      = { X: 0, O: 0, draws: 0 };
+
+const WIN_COMBOS = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+// ═══════════════════════════════════════════════════
+// Render
+// ═══════════════════════════════════════════════════
+function renderBoard() {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  board.forEach((val, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell' + (val ? ' taken' : '');
+    cell.dataset.i = i;
+
+    if (val) {
+      const m = document.createElement('div');
+      m.className = 'mark';
+      m.innerHTML = val === 'X' ? makeX() : makeO();
+      cell.appendChild(m);
+    } else if (!gameOver) {
+      const g = document.createElement('div');
+      g.className = 'ghost';
+      g.style.cssText = 'width:60px;height:60px;';
+      g.innerHTML = current === 'X' ? makeX() : makeO();
+      cell.appendChild(g);
+      cell.addEventListener('click', () => handleClick(i));
+    }
+    el.appendChild(cell);
+  });
+}
+
+function makeX() {
+  return `<svg width="60" height="60" viewBox="0 0 60 60">
+    <line class="x-path" x1="10" y1="10" x2="50" y2="50"/>
+    <line class="x-path" x1="50" y1="10" x2="10" y2="50"/>
+  </svg>`;
+}
+function makeO() {
+  return `<svg width="60" height="60" viewBox="0 0 60 60">
+    <circle class="o-circle" cx="30" cy="30" r="20"/>
+  </svg>`;
+}
+
+// ═══════════════════════════════════════════════════
+// Click / Move
+// ═══════════════════════════════════════════════════
+function handleClick(i) {
+  if (board[i] || gameOver) return;
+  place(i, current);
+  const winner = checkWinner();
+  if (winner)             { endGame(winner); return; }
+  if (board.every(v => v)){ endGame('draw'); return; }
+  current = current === 'X' ? 'O' : 'X';
+  updateTurnUI();
+
+  if (mode !== 'human' && current === 'O') {
+    setTimeout(() => {
+      const ai = mode === 'hard' ? bestMove() : easyMove();
+      if (ai !== null) {
+        place(ai, 'O');
+        const w = checkWinner();
+        if (w)                  { endGame(w);      return; }
+        if (board.every(v => v)){ endGame('draw'); return; }
+        current = 'X';
+        updateTurnUI();
+      }
+    }, 280);
+  }
+}
+
+function place(i, p) {
+  board[i] = p;
+  renderBoard();
+}
+
+// ═══════════════════════════════════════════════════
+// Win / End
+// ═══════════════════════════════════════════════════
+function checkWinner() {
+  for (const [a,b,c] of WIN_COMBOS)
+    if (board[a] && board[a] === board[b] && board[a] === board[c]) return board[a];
+  return null;
+}
+function getWinCombo() {
+  for (const combo of WIN_COMBOS) {
+    const [a,b,c] = combo;
+    if (board[a] && board[a] === board[b] && board[a] === board[c]) return combo;
+  }
+  return null;
+}
+
+function endGame(result) {
+  gameOver = true;
+  const statusEl = document.getElementById('status');
+
+  if (result === 'draw') {
+    scores.draws++;
+    statusEl.textContent  = '— DRAW — NO WINNER —';
+    statusEl.className    = 'status draw';
+    document.getElementById('drawsVal').textContent = scores.draws;
+  } else {
+    scores[result]++;
+    const label = result === 'X' ? 'X' : 'O';
+    statusEl.textContent  = `${label}  —  VICTORY ACHIEVED`;
+    statusEl.className    = `status win-${result.toLowerCase()}`;
+    document.getElementById(`${result.toLowerCase()}Score`).textContent = scores[result];
+    drawWinLine(getWinCombo(), result);
+    shakeBoard();
+    burst(result);
+  }
+  renderBoard();
+}
+
+function drawWinLine(combo, player) {
+  const CELL = 100;
+  const cx = i => (i % 3) * CELL + CELL / 2;
+  const cy = i => Math.floor(i / 3) * CELL + CELL / 2;
+
+  const x1 = cx(combo[0]), y1 = cy(combo[0]);
+  const x2 = cx(combo[2]), y2 = cy(combo[2]);
+  const col = player === 'X' ? 'var(--x-col)' : 'var(--o-col)';
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '300');
+  svg.setAttribute('height', '300');
+  svg.setAttribute('viewBox', '0 0 300 300');
+  svg.setAttribute('class', 'win-overlay win-line-svg');
+
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+  line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+  line.setAttribute('stroke', col);
+  line.setAttribute('stroke-width', '5');
+  line.style.filter = `drop-shadow(0 0 10px ${col})`;
+
+  svg.appendChild(line);
+  document.getElementById('board-wrap').appendChild(svg);
+}
+
+function shakeBoard() {
+  const w = document.getElementById('board-wrap');
+  w.classList.add('shake');
+  setTimeout(() => w.classList.remove('shake'), 500);
+}
+
+// ═══════════════════════════════════════════════════
+// Particles
+// ═══════════════════════════════════════════════════
+function burst(player) {
+  const col = player === 'X' ? '#ff2d6b' : '#00e5ff';
+  const cx  = window.innerWidth / 2;
+  const cy  = window.innerHeight / 2;
+  for (let i = 0; i < 50; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const a = Math.random() * Math.PI * 2;
+    const d = 60 + Math.random() * 220;
+    const dur = (0.55 + Math.random() * 0.7).toFixed(2) + 's';
+    p.style.cssText = `
+      left:${cx}px;top:${cy}px;
+      background:${col};
+      --tx:${(Math.cos(a) * d).toFixed(1)}px;
+      --ty:${(Math.sin(a) * d).toFixed(1)}px;
+      --dur:${dur};
+      animation-delay:${(Math.random() * 0.15).toFixed(2)}s;
+    `;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 1400);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// Turn UI
+// ═══════════════════════════════════════════════════
+function updateTurnUI() {
+  document.getElementById('xCard').classList.toggle('active', current === 'X');
+  document.getElementById('oCard').classList.toggle('active', current === 'O');
+  const s = document.getElementById('status');
+  s.className   = 'status';
+  s.textContent = current === 'X' ? 'X — YOUR MOVE' : 'O — YOUR MOVE';
+}
+
+// ═══════════════════════════════════════════════════
+// AI
+// ═══════════════════════════════════════════════════
+function easyMove() {
+  const empty = board.map((v,i) => v ? null : i).filter(v => v !== null);
+  return empty.length ? empty[Math.floor(Math.random() * empty.length)] : null;
+}
+
+function bestMove() {
+  let best = -Infinity, move = null;
+  board.forEach((v, i) => {
+    if (v) return;
+    board[i] = 'O';
+    const s = minimax(board, 0, false);
+    board[i] = null;
+    if (s > best) { best = s; move = i; }
+  });
+  return move;
+}
+
+function minimax(b, depth, isMax) {
+  const w = winnerOf(b);
+  if (w === 'O') return 10 - depth;
+  if (w === 'X') return depth - 10;
+  if (b.every(v => v)) return 0;
+  if (isMax) {
+    let best = -Infinity;
+    b.forEach((v,i) => { if (v) return; b[i]='O'; best=Math.max(best,minimax(b,depth+1,false)); b[i]=null; });
+    return best;
+  } else {
+    let best = Infinity;
+    b.forEach((v,i) => { if (v) return; b[i]='X'; best=Math.min(best,minimax(b,depth+1,true)); b[i]=null; });
+    return best;
+  }
+}
+
+function winnerOf(b) {
+  for (const [a,c,d] of WIN_COMBOS)
+    if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+  return null;
+}
+
+// ═══════════════════════════════════════════════════
+// Reset / New
+// ═══════════════════════════════════════════════════
+function newGame() {
+  board    = Array(9).fill(null);
+  current  = firstPlayer;
+  gameOver = false;
+  document.querySelectorAll('.win-overlay').forEach(e => e.remove());
+  updateTurnUI();
+  renderBoard();
+
+  if (mode !== 'human' && current === 'O') {
+    setTimeout(() => {
+      const ai = mode === 'hard' ? bestMove() : easyMove();
+      if (ai !== null) { place(ai, 'O'); current = 'X'; updateTurnUI(); }
+    }, 300);
+  }
+}
+
+function clearScores() {
+  scores = { X:0, O:0, draws:0 };
+  document.getElementById('xScore').textContent    = '0';
+  document.getElementById('oScore').textContent    = '0';
+  document.getElementById('drawsVal').textContent  = '0';
+  newGame();
+}
+
+// ═══════════════════════════════════════════════════
+// Mode / First
+// ═══════════════════════════════════════════════════
+function setMode(m) {
+  mode = m;
+  // top row
+  document.getElementById('modeHuman').classList.toggle('active', m === 'human');
+  document.getElementById('modeEasy').classList.toggle('active',  m === 'easy');
+  document.getElementById('modeHard').classList.toggle('active',  m === 'hard');
+  // seg row
+  document.getElementById('segHuman').classList.toggle('active', m === 'human');
+  document.getElementById('segEasy').classList.toggle('active',  m === 'easy');
+  document.getElementById('segHard').classList.toggle('active',  m === 'hard');
+  // update O name
+  const oName = document.getElementById('oName');
+  oName.textContent = m === 'human' ? 'PLAYER 2' : m === 'easy' ? 'AI · EASY' : 'AI · HARD';
+  newGame();
+}
+
+function setFirst(p) {
+  firstPlayer = p;
+  document.getElementById('firstX').classList.toggle('active', p === 'X');
+  document.getElementById('firstO').classList.toggle('active', p === 'O');
+  newGame();
+}
+
+// Top mode buttons
+document.getElementById('modeHuman').addEventListener('click', () => setMode('human'));
+document.getElementById('modeEasy').addEventListener('click',  () => setMode('easy'));
+document.getElementById('modeHard').addEventListener('click',  () => setMode('hard'));
+document.getElementById('newBtn').addEventListener('click',    newGame);
+document.getElementById('clearBtn').addEventListener('click',  clearScores);
+
+// ═══════════════════════════════════════════════════
+// Boot
+// ═══════════════════════════════════════════════════
+newGame();
+</script>
+</body>
+</html>
